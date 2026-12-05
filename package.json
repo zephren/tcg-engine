@@ -1,6 +1,6 @@
 {
   "name": "@zephren/tcg-engine",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A game-agnostic, immutable, deterministic TypeScript card game engine built around composable plugins.",
   "type": "module",
   "main": "./dist/index.js",
