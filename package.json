@@ -1,6 +1,6 @@
 {
   "name": "@zephren/tcg-engine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A game-agnostic, immutable, deterministic TypeScript card game engine built around composable plugins.",
   "type": "module",
   "main": "./dist/index.js",
@@ -30,7 +30,8 @@
     "build:types": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests",
-    "prepublishOnly": "bun run typecheck && bun run test && bun run build"
+    "prepublishOnly": "bun run typecheck && bun run test && bun run build",
+    "package:publish": "npm version patch --no-git-tag-version && git add . && git commit -m 'Publish' && git push"
   },
   "dependencies": {
     "zod": "^4.6.7"

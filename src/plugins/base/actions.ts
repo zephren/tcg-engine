@@ -1,8 +1,11 @@
 import { z } from "zod";
-import { getOpponentId } from "../../helpers/players";
 import type { InstanceId } from "../../types/state";
 import { defineAction } from "../../types/tokens";
-import { BASE_STATE_SLICE } from "./slices";
+import {
+  BASE_STATE_SLICE,
+  eliminatePlayer,
+  isPlayerEliminated,
+} from "./slices";
 
 export interface SubmitMulliganPayload {
   replaceIds: InstanceId[];
@@ -26,6 +29,9 @@ export const SUBMIT_MULLIGAN_ACTION = defineAction<SubmitMulliganPayload>(
     validate: (ctx, playerId, payload) => {
       if (ctx.state.phase !== "mulligan") {
         return "Mulligan is only allowed during the mulligan phase";
+      }
+      if (isPlayerEliminated(ctx, playerId)) {
+        return "Eliminated players cannot submit a mulligan";
       }
       const baseState = ctx.getSlice(BASE_STATE_SLICE);
       if (baseState.mulliganCompleted[playerId]) {
@@ -77,10 +83,10 @@ export const SUBMIT_MULLIGAN_ACTION = defineAction<SubmitMulliganPayload>(
         playerId,
       );
 
-      // Transition automatically to Turn 1 Start Phase once every player has submitted.
-      const allDone = ctx.state.turnOrder.every(
-        (id) => baseState.mulliganCompleted[id],
-      );
+      // Transition automatically to Turn 1 Start Phase once every active player has submitted.
+      const allDone = ctx.state.turnOrder
+        .filter((id) => !baseState.eliminatedPlayerIds.includes(id))
+        .every((id) => baseState.mulliganCompleted[id]);
       if (allDone) {
         ctx.enqueueContinuation({
           kind: "phase_step",
@@ -90,6 +96,7 @@ export const SUBMIT_MULLIGAN_ACTION = defineAction<SubmitMulliganPayload>(
     },
     getLegalActions: (ctx, playerId) => {
       if (ctx.state.phase !== "mulligan") return [];
+      if (isPlayerEliminated(ctx, playerId)) return [];
       const baseState = ctx.getSlice(BASE_STATE_SLICE);
       if (baseState.mulliganCompleted[playerId]) return [];
       // Keep-all is always a legal baseline mulligan choice for bots/UI.
@@ -130,22 +137,24 @@ export const END_TURN_ACTION = defineAction<Record<string, never> | undefined>(
 );
 
 /**
- * Immediately concedes the match, awarding victory to the opponent.
+ * Concedes the match for `playerId`, eliminating them (and awarding victory when 1 active player remains).
  * Allowed at any point prior to `game_over` (including while a choice is pending).
  */
 export const CONCEDE_ACTION = defineAction<Record<string, never> | undefined>(
   "concede",
   {
-    validate: (ctx) => {
-      if (ctx.state.winner !== null) {
+    validate: (ctx, playerId) => {
+      if (ctx.state.winners !== null) {
         return "Match is already over";
+      }
+      if (isPlayerEliminated(ctx, playerId)) {
+        return "Player has already been eliminated";
       }
       return null;
     },
     execute: (ctx, playerId) => {
-      const opponentId = getOpponentId(ctx.state, playerId);
       ctx.log(`${playerId} conceded the match.`, playerId);
-      ctx.setWinner(opponentId, "concede");
+      eliminatePlayer(ctx, playerId, "concede");
     },
   },
 );

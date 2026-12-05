@@ -140,8 +140,8 @@ export interface EngineContext extends ReadOnlyContext {
   /** Appends an entry to the match log (skipped when `state.simulationMode` is true). */
   log: (message: string, playerId?: PlayerId | null) => void;
 
-  /** Marks the match as won and transitions phase to `game_over`. */
-  setWinner: (winner: PlayerId, reason: string) => void;
+  /** Marks the match as finished with one or more winners (or `[]` for a draw) and transitions phase to `game_over`. */
+  setWinners: (winners: PlayerId[], reason: string) => void;
 
   /** Advances the deterministic state PRNG and returns a float in [0, 1). */
   nextRandom: () => number;

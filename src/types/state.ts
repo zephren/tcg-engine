@@ -85,7 +85,8 @@ export interface EngineState {
   turnOrder: PlayerId[];
   activePlayerIndex: number;
   phase: string;
-  winner: PlayerId | null;
+  /** `null` while in progress, `[]` on a draw, or one/more winning PlayerIds. */
+  winners: PlayerId[] | null;
   winReason: string | null;
   rngState: number;
   /** When true (bot simulations), skips appending to `visualEvents` and `log`. */
@@ -128,7 +129,8 @@ export interface ClientEngineState {
   turnOrder: PlayerId[];
   activePlayerIndex: number;
   phase: string;
-  winner: PlayerId | null;
+  /** `null` while in progress, `[]` on a draw, or one/more winning PlayerIds. */
+  winners: PlayerId[] | null;
   winReason: string | null;
   players: Record<PlayerId, PlayerInfo>;
   zones: Record<ZoneId, ClientZoneState>;

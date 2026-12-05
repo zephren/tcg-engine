@@ -368,9 +368,9 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
           message,
         });
       },
-      setWinner: (winner, reason) => {
-        if (state.winner !== null) return;
-        state.winner = winner;
+      setWinners: (winners, reason) => {
+        if (state.winners !== null) return;
+        state.winners = [...winners];
         state.winReason = reason;
         state.phase = "game_over";
         state.pendingChoice = null;
@@ -424,7 +424,7 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
       turnOrder,
       activePlayerIndex: 0,
       phase: initialPhase,
-      winner: null,
+      winners: null,
       winReason: null,
       rngState: normalizeSeed(setup.seed ?? Date.now()),
       players: playersRecord,
@@ -495,7 +495,7 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
       };
     }
 
-    if (inputState.winner !== null) {
+    if (inputState.winners !== null) {
       return {
         ok: false,
         state: inputState,
@@ -667,7 +667,7 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
     state: ReadableEngineState,
     playerId: PlayerId,
   ): LegalAction[] {
-    if (state.winner !== null || !state.players[playerId]) {
+    if (state.winners !== null || !state.players[playerId]) {
       return [];
     }
 

@@ -1,4 +1,3 @@
-import { getOpponentId } from "../../helpers/players";
 import type { EngineContext, ReadOnlyContext } from "../../types/context";
 import type { InstanceId, PlayerId } from "../../types/state";
 import {
@@ -32,6 +31,8 @@ export interface ResolvedBasePluginConfig {
 export interface BasePluginState {
   config: ResolvedBasePluginConfig;
   mulliganCompleted: Record<PlayerId, boolean>;
+  /** Players eliminated from the match (e.g. via concede or deck-out). */
+  eliminatedPlayerIds: PlayerId[];
   /** Set when a player attempts to draw from an empty deck. */
   deckOutPlayerId: PlayerId | null;
 }
@@ -47,6 +48,7 @@ export const BASE_STATE_SLICE = defineStateSlice<BasePluginState>(
       deckOutLoses: true,
     },
     mulliganCompleted: Object.fromEntries(players.map((p) => [p, false])),
+    eliminatedPlayerIds: [],
     deckOutPlayerId: null,
   }),
 );
@@ -103,6 +105,11 @@ export const DECK_OUT_EVENT = defineEvent<{
   reason?: string;
 }>("base:deck_out");
 
+export const PLAYER_ELIMINATED_EVENT = defineEvent<{
+  playerId: PlayerId;
+  reason: string;
+}>("base:player_eliminated");
+
 // Client-facing visual events with automatic redaction for opponent draws.
 export const CARD_DRAWN_VISUAL_EVENT = defineVisualEvent<{
   playerId: PlayerId;
@@ -127,9 +134,86 @@ export const CARD_DISCARDED_VISUAL_EVENT = defineVisualEvent<{
 }>("base:card_discarded");
 
 /**
+ * Returns whether `playerId` has been eliminated from the match.
+ */
+export function isPlayerEliminated(
+  ctx: ReadOnlyContext,
+  playerId: PlayerId,
+): boolean {
+  const baseState = ctx.getSlice(BASE_STATE_SLICE);
+  return baseState.eliminatedPlayerIds.includes(playerId);
+}
+
+/**
+ * Eliminates `playerId` from the match.
+ * If 1 active player remains, declares them the winner; if 0 remain, ends in a draw (`[]`).
+ * Otherwise advances play if the eliminated player was blocking mulligan or currently active.
+ */
+export function eliminatePlayer(
+  ctx: EngineContext,
+  playerId: PlayerId,
+  reason: string,
+): void {
+  const baseState = ctx.getSlice(BASE_STATE_SLICE);
+  if (
+    ctx.state.winners !== null ||
+    baseState.eliminatedPlayerIds.includes(playerId)
+  ) {
+    return;
+  }
+
+  ctx.emit(PLAYER_ELIMINATED_EVENT, { playerId, reason }, (finalPayload) => {
+    if (!baseState.eliminatedPlayerIds.includes(finalPayload.playerId)) {
+      baseState.eliminatedPlayerIds.push(finalPayload.playerId);
+    }
+
+    // Clear any pending choice owned by the eliminated player so the match never deadlocks.
+    if (ctx.state.pendingChoice?.playerId === finalPayload.playerId) {
+      ctx.state.pendingChoice = null;
+    }
+
+    const remaining = ctx.state.turnOrder.filter(
+      (id) => !baseState.eliminatedPlayerIds.includes(id),
+    );
+
+    if (remaining.length === 1) {
+      ctx.setWinners([remaining[0]], finalPayload.reason);
+      return;
+    }
+    if (remaining.length === 0) {
+      ctx.setWinners([], finalPayload.reason);
+      return;
+    }
+
+    // In 3+ player matches, keep mulligan/turn progression moving if the eliminated player was active.
+    if (ctx.state.phase === "mulligan") {
+      if (ctx.activePlayerId === finalPayload.playerId) {
+        const nextIdx = ctx.state.turnOrder.indexOf(remaining[0]);
+        if (nextIdx >= 0) {
+          ctx.state.activePlayerIndex = nextIdx;
+        }
+      }
+      if (remaining.every((id) => baseState.mulliganCompleted[id])) {
+        ctx.enqueueContinuation({
+          kind: "phase_step",
+          payload: { targetPhase: "start" },
+        });
+      }
+    } else if (ctx.activePlayerId === finalPayload.playerId) {
+      ctx.enqueueContinuation({
+        kind: "plugin_callback",
+        pluginId: "base",
+        handlerId: "pass_turn",
+        payload: {},
+      });
+    }
+  });
+}
+
+/**
  * Draws the top card from `playerId`'s deck into their hand.
  * Emits `CARD_DRAWN_EVENT` and `CARD_DRAWN_VISUAL_EVENT`.
- * If the deck is empty, emits `DECK_OUT_EVENT` and triggers immediate deck-out loss
+ * If the deck is empty, emits `DECK_OUT_EVENT` and eliminates the player
  * when `deckOutLoses` is enabled.
  */
 export function drawCard(
@@ -148,12 +232,11 @@ export function drawCard(
     ctx.emit(DECK_OUT_EVENT, { playerId, reason }, (finalPayload) => {
       baseState.deckOutPlayerId = finalPayload.playerId;
       if (baseState.config.deckOutLoses) {
-        const opponentId = getOpponentId(ctx.state, finalPayload.playerId);
         ctx.log(
-          `${finalPayload.playerId} attempted to draw from an empty deck and lost by deck-out.`,
+          `${finalPayload.playerId} attempted to draw from an empty deck and was eliminated by deck-out.`,
           finalPayload.playerId,
         );
-        ctx.setWinner(opponentId, "deck_out");
+        eliminatePlayer(ctx, finalPayload.playerId, "deck_out");
       }
     });
     return null;

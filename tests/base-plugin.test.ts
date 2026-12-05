@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import {
+  BASE_STATE_SLICE,
   createBasePlugin,
   createEngine,
   defineAction,
   definePlugin,
   drawCard,
+  getActivePlayerId,
+  getOtherPlayerIds,
   getPlayerZoneId,
+  type BasePluginState,
 } from "../src";
 
 function makeDeck(prefix: string, count: number): string[] {
@@ -21,8 +25,14 @@ describe("generic base plugin", () => {
         execute: (ctx, playerId, payload) => {
           for (let i = 0; i < payload.count; i += 1) {
             drawCard(ctx, playerId, "effect");
-            if (ctx.state.winner !== null) break;
+            if (ctx.state.winners !== null) break;
           }
+        },
+      }),
+      defineAction<{ winners: string[]; reason: string }>("force_winners", {
+        validate: () => null,
+        execute: (ctx, _playerId, payload) => {
+          ctx.setWinners(payload.winners, payload.reason);
         },
       }),
     ],
@@ -204,7 +214,7 @@ describe("generic base plugin", () => {
     ).state;
 
     // Still alive with 0 cards in deck until an actual draw is attempted.
-    expect(state.winner).toBeNull();
+    expect(state.winners).toBeNull();
 
     const rDeckOut = engine.dispatch(state, "p1", {
       type: "draw_many",
@@ -212,8 +222,109 @@ describe("generic base plugin", () => {
     });
     expect(rDeckOut.ok).toBe(true);
     if (!rDeckOut.ok) return;
-    expect(rDeckOut.state.winner).toBe("p2");
+    expect(rDeckOut.state.winners).toEqual(["p2"]);
     expect(rDeckOut.state.winReason).toBe("deck_out");
     expect(rDeckOut.state.phase).toBe("game_over");
+  });
+
+  it("supports 3-player matches with elimination, turn skipping, and last-player-standing victory", () => {
+    const engine = createTestEngine();
+    let state = engine.createMatch({
+      matchId: "m_3p",
+      seed: 400,
+      players: [
+        { id: "p1", name: "P1", deck: makeDeck("p1", 15) },
+        { id: "p2", name: "P2", deck: makeDeck("p2", 15) },
+        { id: "p3", name: "P3", deck: makeDeck("p3", 15) },
+      ],
+    });
+
+    expect(getOtherPlayerIds(state, "p1")).toEqual(["p2", "p3"]);
+
+    // All 3 players complete mulligan.
+    for (const pid of ["p1", "p2", "p3"]) {
+      const res = engine.dispatch(state, pid, {
+        type: "submit_mulligan",
+        payload: { replaceIds: [] },
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      state = res.state;
+    }
+
+    expect(state.phase).toBe("action");
+    expect(getActivePlayerId(state)).toBe("p1");
+
+    // P2 concedes: eliminated, match continues with P1 and P3.
+    const rConcede2 = engine.dispatch(state, "p2", {
+      type: "concede",
+      payload: {},
+    });
+    expect(rConcede2.ok).toBe(true);
+    if (!rConcede2.ok) return;
+    state = rConcede2.state;
+    expect(state.winners).toBeNull();
+    expect(state.phase).toBe("action");
+    expect(
+      (state.plugins[BASE_STATE_SLICE.id] as BasePluginState)
+        .eliminatedPlayerIds,
+    ).toEqual(["p2"]);
+
+    // Eliminated P2 cannot concede again.
+    const rDup = engine.dispatch(state, "p2", { type: "concede", payload: {} });
+    expect(rDup.ok).toBe(false);
+
+    // P1 ends turn -> P2 is skipped and turn passes directly to P3!
+    const rEnd1 = engine.dispatch(state, "p1", {
+      type: "end_turn",
+      payload: {},
+    });
+    expect(rEnd1.ok).toBe(true);
+    if (!rEnd1.ok) return;
+    state = rEnd1.state;
+    expect(getActivePlayerId(state)).toBe("p3");
+
+    // P3 concedes -> P1 is the last remaining player and wins.
+    const rConcede3 = engine.dispatch(state, "p3", {
+      type: "concede",
+      payload: {},
+    });
+    expect(rConcede3.ok).toBe(true);
+    if (!rConcede3.ok) return;
+    expect(rConcede3.state.winners).toEqual(["p1"]);
+    expect(rConcede3.state.winReason).toBe("concede");
+    expect(rConcede3.state.phase).toBe("game_over");
+  });
+
+  it("supports team/shared winners and draws via setWinners", () => {
+    const engine = createTestEngine();
+    const s0 = engine.createMatch({
+      matchId: "m_team",
+      seed: 500,
+      players: [
+        { id: "p1", name: "P1", deck: makeDeck("p1", 10) },
+        { id: "p2", name: "P2", deck: makeDeck("p2", 10) },
+        { id: "p3", name: "P3", deck: makeDeck("p3", 10) },
+        { id: "p4", name: "P4", deck: makeDeck("p4", 10) },
+      ],
+    });
+
+    const teamWin = engine.dispatch(s0, "p1", {
+      type: "force_winners",
+      payload: { winners: ["p1", "p3"], reason: "team_victory" },
+    });
+    expect(teamWin.ok).toBe(true);
+    if (!teamWin.ok) return;
+    expect(teamWin.state.winners).toEqual(["p1", "p3"]);
+    expect(teamWin.state.phase).toBe("game_over");
+
+    const draw = engine.dispatch(s0, "p1", {
+      type: "force_winners",
+      payload: { winners: [], reason: "simultaneous_ko" },
+    });
+    expect(draw.ok).toBe(true);
+    if (!draw.ok) return;
+    expect(draw.state.winners).toEqual([]);
+    expect(draw.state.phase).toBe("game_over");
   });
 });

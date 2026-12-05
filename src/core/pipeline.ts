@@ -293,7 +293,7 @@ export function drainPipeline(
   let iterations = 0;
 
   while (true) {
-    if (ctx.state.pendingChoice !== null || ctx.state.winner !== null) {
+    if (ctx.state.pendingChoice !== null || ctx.state.winners !== null) {
       return;
     }
 
@@ -332,7 +332,7 @@ export function drainPipeline(
           minPriority = nextHook.priority;
           nextHook.run(ctx, data.payload);
 
-          if (ctx.state.winner !== null) {
+          if (ctx.state.winners !== null) {
             return;
           }
           if (ctx.state.pendingChoice !== null) {
@@ -372,7 +372,7 @@ export function drainPipeline(
     // 2. Queue is empty: run all registered SBAs in priority order.
     let sbaMutated = false;
     for (const sba of registry.sbas) {
-      if (ctx.state.pendingChoice !== null || ctx.state.winner !== null) {
+      if (ctx.state.pendingChoice !== null || ctx.state.winners !== null) {
         return;
       }
       const mutated = sba.run(ctx);

@@ -39,7 +39,7 @@ describe("continuations and pending choices", () => {
           validate: () => null,
           execute: (ctx, playerId) => {
             const opponent = playerId === "p1" ? "p2" : "p1";
-            ctx.setWinner(opponent, "concede");
+            ctx.setWinners([opponent], "concede");
           },
         }),
       ],
@@ -136,7 +136,7 @@ describe("continuations and pending choices", () => {
     });
     expect(rConcede.ok).toBe(true);
     if (rConcede.ok) {
-      expect(rConcede.state.winner).toBe("p2");
+      expect(rConcede.state.winners).toEqual(["p2"]);
     }
 
     // Resolve first choice with "A" -> chains into `pick_number` before hook2 runs.

@@ -23,6 +23,16 @@ export function getNextPlayerId(
 }
 
 /**
+ * Returns all other PlayerIds in `turnOrder` excluding `playerId`.
+ */
+export function getOtherPlayerIds(
+  state: ReadableEngineState,
+  playerId: PlayerId,
+): PlayerId[] {
+  return state.turnOrder.filter((id) => id !== playerId);
+}
+
+/**
  * 2-player convenience helper returning the other player in `turnOrder`.
  * Throws if `turnOrder` does not have at least 2 players or `playerId` is not found.
  */

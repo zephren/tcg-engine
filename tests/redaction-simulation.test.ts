@@ -132,7 +132,7 @@ describe("redaction and leak-free simulation cloning", () => {
     const simDraw = engine.dispatch(sim, "p1", { type: "draw_one", payload: {} });
     expect(simDraw.ok).toBe(true);
     if (!simDraw.ok) return;
-    expect(simDraw.state.winner).toBeNull();
+    expect(simDraw.state.winners).toBeNull();
     expect(simDraw.state.visualEvents).toEqual([]);
     expect(simDraw.state.log).toEqual([]);
   });

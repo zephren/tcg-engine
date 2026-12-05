@@ -1,4 +1,3 @@
-import { getOpponentId } from "../../helpers/players";
 import { definePlugin, type EnginePlugin } from "../../types/plugin";
 import {
   CONCEDE_ACTION,
@@ -16,10 +15,13 @@ import {
   DECK_ZONE,
   GRAVEYARD_ZONE,
   HAND_ZONE,
+  PLAYER_ELIMINATED_EVENT,
   TURN_END_EVENT,
   TURN_START_EVENT,
   discardCard,
   drawCard,
+  eliminatePlayer,
+  isPlayerEliminated,
   isUniqueCardInPlay,
   type BasePluginConfig,
   type BasePluginState,
@@ -112,7 +114,10 @@ export function createBasePlugin(config?: BasePluginConfig): EnginePlugin {
           drawCard(ctx, activePlayerId, "turn_draw");
         }
 
-        if (ctx.state.winner === null) {
+        if (
+          ctx.state.winners === null &&
+          !baseState.eliminatedPlayerIds.includes(activePlayerId)
+        ) {
           ctx.enqueueContinuation({
             kind: "phase_step",
             payload: { targetPhase: "action" },
@@ -133,13 +138,22 @@ export function createBasePlugin(config?: BasePluginConfig): EnginePlugin {
         }
       },
       pass_turn: (ctx) => {
-        ctx.state.activePlayerIndex =
-          (ctx.state.activePlayerIndex + 1) % ctx.state.turnOrder.length;
-        ctx.state.turnNumber += 1;
-        ctx.enqueueContinuation({
-          kind: "phase_step",
-          payload: { targetPhase: "start" },
-        });
+        const baseState = ctx.getSlice(BASE_STATE_SLICE);
+        const total = ctx.state.turnOrder.length;
+        // Advance to the next non-eliminated player in turn order.
+        for (let offset = 1; offset <= total; offset += 1) {
+          const nextIndex = (ctx.state.activePlayerIndex + offset) % total;
+          const candidateId = ctx.state.turnOrder[nextIndex];
+          if (!baseState.eliminatedPlayerIds.includes(candidateId)) {
+            ctx.state.activePlayerIndex = nextIndex;
+            ctx.state.turnNumber += 1;
+            ctx.enqueueContinuation({
+              kind: "phase_step",
+              payload: { targetPhase: "start" },
+            });
+            return;
+          }
+        }
       },
     },
     stateBasedActions: [
@@ -151,13 +165,12 @@ export function createBasePlugin(config?: BasePluginConfig): EnginePlugin {
           if (
             baseState.config.deckOutLoses &&
             baseState.deckOutPlayerId !== null &&
-            ctx.state.winner === null
+            ctx.state.winners === null &&
+            !baseState.eliminatedPlayerIds.includes(baseState.deckOutPlayerId)
           ) {
-            const opponentId = getOpponentId(
-              ctx.state,
-              baseState.deckOutPlayerId,
-            );
-            ctx.setWinner(opponentId, "deck_out");
+            const deckOutPlayerId = baseState.deckOutPlayerId;
+            baseState.deckOutPlayerId = null;
+            eliminatePlayer(ctx, deckOutPlayerId, "deck_out");
             return true;
           }
           return false;
@@ -210,11 +223,14 @@ export {
   END_TURN_ACTION,
   GRAVEYARD_ZONE,
   HAND_ZONE,
+  PLAYER_ELIMINATED_EVENT,
   SUBMIT_MULLIGAN_ACTION,
   TURN_END_EVENT,
   TURN_START_EVENT,
   discardCard,
   drawCard,
+  eliminatePlayer,
+  isPlayerEliminated,
   isUniqueCardInPlay,
   type BasePluginConfig,
   type BasePluginState,

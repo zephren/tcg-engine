@@ -122,7 +122,7 @@ export function redactState(
     turnOrder: [...state.turnOrder],
     activePlayerIndex: state.activePlayerIndex,
     phase: state.phase,
-    winner: state.winner,
+    winners: state.winners ? [...state.winners] : null,
     winReason: state.winReason,
     players: structuredClone(state.players),
     zones: clientZones,
