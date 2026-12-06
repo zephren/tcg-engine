@@ -39,18 +39,27 @@ const initialState = engine.createMatch({
   matchId: "match-1",
   seed: 42, // optional; defaults to Date.now()
   players: [
+    // `deck` is optional (omit for shared-deck-only games)
     { id: "p1", name: "Alice", deck: ["card_a", { cardId: "card_b", meta: { foil: true } }] },
     { id: "p2", name: "Bob", deck: ["card_a", "card_b"] },
   ],
+  // Optional: populate one or more global ordered zones with neutral cards (`ownerId: null, controllerId: null`)
+  sharedDecks: {
+    market_deck: ["item_1", "item_2"],
+    event_deck: ["event_1", "event_2"],
+  },
+  // Optional: boolean or per-deck map controlling deterministic shuffling (defaults to `true`)
+  shuffleSharedDecks: { market_deck: true, event_deck: false },
   options: { format: "standard" }, // optional game-specific setup readable in onMatchStart
 });
 ```
 
 During `createMatch`:
 1. All plugin `zones` and `slices` are materialized.
-2. If a per-player deck zone exists (`deckZoneId`, default `"deck"`), each player's `deck` entries are created as entities in that zone and deterministically shuffled.
-3. Each plugin's `onMatchStart(ctx, setup)` runs in plugin registration order.
-4. The execution pipeline drains (`drainPipeline`) until idle, paused on a `pendingChoice`, or `winner !== null`.
+2. If a per-player deck zone exists (`deckZoneId`, default `"deck"`) and a player supplies a non-empty `deck`, those cards are created in that zone and deterministically shuffled.
+3. For each entry in `sharedDecks`, the referenced `scope: "global"`, `kind: "ordered"` zone is populated with neutral entities (`ownerId: null`, `controllerId: null`) and deterministically shuffled unless disabled via `shuffleSharedDecks`.
+4. Each plugin's `onMatchStart(ctx, setup)` runs in plugin registration order.
+5. The execution pipeline drains (`drainPipeline`) until idle, paused on a `pendingChoice`, or `winners !== null`.
 
 ### 3. Dispatch Actions & Resolve Choices
 
@@ -192,7 +201,7 @@ Namespace token IDs with `<pluginId>:<name>` to avoid collisions across plugins:
 ### `ReadOnlyContext` vs. `EngineContext`
 
 - **`ReadOnlyContext`** is passed to `validate`, `getLegalActions`, `getLegalResponses`, hook `when` predicates, and query modifiers. It exposes state readers (`state`, `activePlayerId`, `getCardSpec`, `getSlice`, `getEntity`, `getComponent`, `getZone`, `getPlayerZone`, `getGlobalZone`, `getEntityZone`, `getRootEntity`, `getAttachedEntities`, `getAttachmentSubtree`, `query`).
-- **`EngineContext`** extends `ReadOnlyContext` and is passed to `execute`, `resolve`, hook `run`, phase `onEnter`/`onExit`, continuations, SBAs, and `onMatchStart`. It adds mutators (`setSlice`, `updateSlice`, `setComponent`, `deleteComponent`, `createEntity`, `moveEntity`, `attachEntity`, `detachEntity`, `emit`, `emitVisual`, `requestChoice`, `enqueueContinuation`, `log`, `setWinner`, `nextRandom`, `shuffle`).
+- **`EngineContext`** extends `ReadOnlyContext` and is passed to `execute`, `resolve`, hook `run`, phase `onEnter`/`onExit`, continuations, SBAs, and `onMatchStart`. It adds mutators (`setSlice`, `updateSlice`, `setComponent`, `deleteComponent`, `setEntityController`, `createEntity`, `moveEntity`, `attachEntity`, `detachEntity`, `emit`, `emitVisual`, `requestChoice`, `enqueueContinuation`, `log`, `setWinners`, `nextRandom`, `shuffle`).
 
 ### Entities, Zones, and Attachments
 
@@ -201,6 +210,8 @@ The engine enforces a strict **root-only zone storage invariant**:
 - Moving a root entity automatically brings its entire attachment subtree along with zero descendant mutations.
 - Use `ctx.getEntityZone(entityId)` to resolve the effective zone of any entity (root or attached).
 - Use `ctx.getRootEntity(entityId)`, `ctx.getAttachedEntities(parentId, role?)`, and `ctx.getAttachmentSubtree(rootId)` to traverse attachments.
+- **Nullable Ownership & Dynamic Control:** `CardEntity.ownerId` and `CardEntity.controllerId` may be `PlayerId | null` (`null` for neutral/shared cards). Update control via `ctx.setEntityController(entityId, controllerId)` or by passing `{ controllerId }` / `{ syncControllerToZoneOwner: true }` to `ctx.moveEntity` / `ctx.detachEntity`.
+- **Zone-Agnostic Drawing (`drawFromZone`):** Use `drawFromZone(ctx, sourceZoneId, targetZoneId, count, options?)` to draw from any ordered zone (shared deck, market deck, personal deck) into ordered, single, or slotted (`slotIndex`) targets, with optional `reshuffleFromZoneId` recycling and automatic `controllerId` syncing.
 
 ### Execution Pipeline & Lifecycle
 

@@ -149,7 +149,8 @@ export interface DeckCardInput {
 export interface MatchPlayerInput {
   id: PlayerId;
   name: string;
-  deck: Array<string | DeckCardInput>;
+  /** Optional per-player starting deck; omit for games using only shared decks. */
+  deck?: Array<string | DeckCardInput>;
   meta?: Record<string, unknown>;
 }
 
@@ -157,6 +158,18 @@ export interface MatchPlayerInput {
 export interface MatchSetupOptions {
   matchId: string;
   players: MatchPlayerInput[];
+  /**
+   * Optional map of global zone `definitionId` -> card list to populate during `createMatch`.
+   * Example: `{ shared_deck: [...] }` or `{ market_deck: [...], event_deck: [...] }`.
+   * Cards populated here are created with `ownerId: null` and `controllerId: null`.
+   */
+  sharedDecks?: Record<string, Array<string | DeckCardInput>>;
+  /**
+   * Whether to deterministically shuffle populated shared decks during `createMatch`.
+   * Pass a boolean for all shared decks, or a map of `definitionId -> boolean` for per-deck control.
+   * Defaults to `true`.
+   */
+  shuffleSharedDecks?: boolean | Record<string, boolean>;
   seed?: number;
   /** Optional extra game-specific setup options readable by plugins in `onMatchStart`. */
   options?: Record<string, unknown>;

@@ -18,5 +18,6 @@ export * from "./core/engine";
 
 export * from "./helpers/players";
 export * from "./helpers/cardBehaviors";
+export * from "./helpers/decks";
 
 export * from "./plugins/base";

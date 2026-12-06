@@ -38,8 +38,8 @@ export type TraceEntry =
       phase: string;
       entityId: InstanceId;
       cardId: string;
-      ownerId: PlayerId;
-      controllerId: PlayerId;
+      ownerId: PlayerId | null;
+      controllerId: PlayerId | null;
       fromZoneId: ZoneId | null;
       fromZoneDefId: string | null;
       toZoneId: ZoneId;
@@ -52,8 +52,8 @@ export type TraceEntry =
       phase: string;
       entityId: InstanceId;
       cardId: string;
-      ownerId: PlayerId;
-      controllerId: PlayerId;
+      ownerId: PlayerId | null;
+      controllerId: PlayerId | null;
       parentId: InstanceId;
       parentCardId: string | null;
       role: string;
@@ -64,8 +64,8 @@ export type TraceEntry =
       phase: string;
       entityId: InstanceId;
       cardId: string;
-      ownerId: PlayerId;
-      controllerId: PlayerId;
+      ownerId: PlayerId | null;
+      controllerId: PlayerId | null;
       fromParentId: InstanceId | null;
       fromRole: string | null;
       toZoneId: ZoneId;

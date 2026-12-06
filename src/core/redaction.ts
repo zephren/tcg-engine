@@ -184,6 +184,10 @@ export function cloneForSimulation(
         const entity = clone.entities[rootId];
         if (entity) {
           entity.cardId = UNKNOWN_CARD_ID;
+          // Normalize placeholder ownership/control to the zone's owner (`null` for global hidden zones)
+          // so hidden-zone placeholders cannot leak prior owner/controller identity.
+          entity.ownerId = zone.ownerId;
+          entity.controllerId = zone.ownerId;
           delete entity.meta;
           entity.components = {};
         }

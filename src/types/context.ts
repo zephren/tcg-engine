@@ -27,12 +27,22 @@ export interface ResolvedEntityZone {
 export interface MoveEntityOptions {
   slotIndex?: number;
   position?: "top" | "bottom" | number;
+  /**
+   * Explicitly updates `entity.controllerId` during the move/detach (including `null` for neutral zones).
+   * Takes precedence over `syncControllerToZoneOwner`.
+   */
+  controllerId?: PlayerId | null;
+  /**
+   * When `true` and `controllerId` is not explicitly provided, sets `entity.controllerId = targetZone.ownerId`
+   * (including `null` when moving into a global zone). Defaults to `false`.
+   */
+  syncControllerToZoneOwner?: boolean;
 }
 
 export interface CreateEntityParams {
   cardId: string;
-  ownerId: PlayerId;
-  controllerId?: PlayerId;
+  ownerId: PlayerId | null;
+  controllerId?: PlayerId | null;
   zoneId: ZoneId;
   slotIndex?: number;
   position?: "top" | "bottom" | number;
@@ -91,6 +101,10 @@ export interface EngineContext extends ReadOnlyContext {
     value: T,
   ) => void;
   deleteComponent: <T>(entityId: InstanceId, comp: ComponentKey<T>) => void;
+  setEntityController: (
+    entityId: InstanceId,
+    controllerId: PlayerId | null,
+  ) => void;
 
   createEntity: (params: CreateEntityParams) => CardEntity;
   moveEntity: (

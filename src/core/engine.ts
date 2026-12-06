@@ -37,6 +37,7 @@ import {
   getEntity,
   getRootEntity,
   setComponent,
+  setEntityController,
 } from "./entities";
 import {
   buildPipelineRegistry,
@@ -242,6 +243,8 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
       setComponent: (entityId, comp, value) =>
         setComponent(state, entityId, comp, value),
       deleteComponent: (entityId, comp) => deleteComponent(state, entityId, comp),
+      setEntityController: (entityId, controllerId) =>
+        setEntityController(state, entityId, controllerId),
       createEntity: (params) => createEntityInZone(state, params),
       moveEntity: (entityId, targetZoneId, options) => {
         if (!trace) {
@@ -441,8 +444,9 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
 
     const ctx = createEngineContext(state);
 
-    // Populate player decks if a deck zone was declared by a plugin.
+    // Populate player decks if a deck zone was declared by a plugin and the player provided cards.
     for (const player of setup.players) {
+      if (!player.deck || player.deck.length === 0) continue;
       const deckZone = ctx.getPlayerZone(player.id, deckZoneDefId);
       if (!deckZone) continue;
 
@@ -459,6 +463,44 @@ export function createEngine(config: CreateEngineConfig): CompiledEngine {
 
       // Deterministically shuffle each player's starting deck.
       ctx.shuffle(deckZone.entityIds);
+    }
+
+    // Populate any configured global shared decks with neutral ownership/control.
+    if (setup.sharedDecks) {
+      for (const [zoneDefId, cards] of Object.entries(setup.sharedDecks)) {
+        const globalZone = ctx.getGlobalZone(zoneDefId);
+        if (!globalZone) {
+          throw new Error(
+            `sharedDecks references unknown global zone "${zoneDefId}" (register a zone with scope: "global" and id: "${zoneDefId}")`,
+          );
+        }
+        if (globalZone.kind !== "ordered") {
+          throw new Error(
+            `sharedDecks zone "${zoneDefId}" must have kind "ordered" (found "${globalZone.kind}")`,
+          );
+        }
+
+        for (const entry of cards) {
+          const cardId = typeof entry === "string" ? entry : entry.cardId;
+          const meta = typeof entry === "string" ? undefined : entry.meta;
+          ctx.createEntity({
+            cardId,
+            ownerId: null,
+            controllerId: null,
+            zoneId: globalZone.id,
+            meta,
+          });
+        }
+
+        const shouldShuffle =
+          typeof setup.shuffleSharedDecks === "boolean"
+            ? setup.shuffleSharedDecks
+            : (setup.shuffleSharedDecks?.[zoneDefId] ?? true);
+
+        if (shouldShuffle) {
+          ctx.shuffle(globalZone.entityIds);
+        }
+      }
     }
 
     // Run plugin match-start hooks in registration order.

@@ -166,17 +166,23 @@ function insertRootIntoZone(
     const slot = zone.slots[slotIndex];
     insertAtPosition(slot, entity.instanceId, options?.position);
     entity.location = { kind: "zone", zoneId: targetZoneId, slotIndex };
-    return;
+  } else {
+    if (zone.kind === "single" && zone.entityIds.length > 0) {
+      throw new Error(
+        `Single zone "${targetZoneId}" already contains entity "${zone.entityIds[0]}"`,
+      );
+    }
+
+    insertAtPosition(zone.entityIds, entity.instanceId, options?.position);
+    entity.location = { kind: "zone", zoneId: targetZoneId };
   }
 
-  if (zone.kind === "single" && zone.entityIds.length > 0) {
-    throw new Error(
-      `Single zone "${targetZoneId}" already contains entity "${zone.entityIds[0]}"`,
-    );
+  // Apply explicit controller update or optional sync to the destination zone's owner.
+  if (options?.controllerId !== undefined) {
+    entity.controllerId = options.controllerId;
+  } else if (options?.syncControllerToZoneOwner) {
+    entity.controllerId = zone.ownerId;
   }
-
-  insertAtPosition(zone.entityIds, entity.instanceId, options?.position);
-  entity.location = { kind: "zone", zoneId: targetZoneId };
 }
 
 function insertAtPosition(

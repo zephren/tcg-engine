@@ -158,13 +158,30 @@ export function getAttachmentSubtree(
 }
 
 /**
+ * Updates `controllerId` on an existing entity (use `null` for neutral/global control).
+ */
+export function setEntityController(
+  state: EngineState,
+  entityId: InstanceId,
+  controllerId: PlayerId | null,
+): void {
+  const entity = state.entities[entityId];
+  if (!entity) {
+    throw new Error(
+      `Cannot set controller: entity "${entityId}" not found`,
+    );
+  }
+  entity.controllerId = controllerId;
+}
+
+/**
  * Creates a raw CardEntity record (without placing it into a zone yet).
  */
 export function buildCardEntity(params: {
   instanceId: InstanceId;
   cardId: string;
-  ownerId: PlayerId;
-  controllerId?: PlayerId;
+  ownerId: PlayerId | null;
+  controllerId?: PlayerId | null;
   zoneId: string;
   slotIndex?: number;
   meta?: Record<string, unknown>;
@@ -173,7 +190,8 @@ export function buildCardEntity(params: {
     instanceId: params.instanceId,
     cardId: params.cardId,
     ownerId: params.ownerId,
-    controllerId: params.controllerId ?? params.ownerId,
+    controllerId:
+      params.controllerId !== undefined ? params.controllerId : params.ownerId,
     location:
       params.slotIndex !== undefined
         ? { kind: "zone", zoneId: params.zoneId, slotIndex: params.slotIndex }

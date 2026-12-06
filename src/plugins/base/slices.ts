@@ -276,9 +276,10 @@ export function discardCard(
 ): boolean {
   const entity = ctx.getEntity(entityId);
   if (!entity) return false;
-  const graveyard = ctx.getPlayerZone(entity.ownerId, "graveyard");
+  const graveyardOwnerId = entity.ownerId ?? playerId;
+  const graveyard = ctx.getPlayerZone(graveyardOwnerId, "graveyard");
   if (!graveyard) {
-    throw new Error(`Missing graveyard zone for player "${entity.ownerId}"`);
+    throw new Error(`Missing graveyard zone for player "${graveyardOwnerId}"`);
   }
 
   const result = ctx.emit(

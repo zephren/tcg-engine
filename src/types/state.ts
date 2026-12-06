@@ -22,8 +22,10 @@ export type EntityLocation =
 export interface CardEntity {
   instanceId: InstanceId;
   cardId: string;
-  ownerId: PlayerId;
-  controllerId: PlayerId;
+  /** Owning player, or `null` for neutral/shared cards (e.g., from a shared deck). */
+  ownerId: PlayerId | null;
+  /** Controlling player, or `null` while in a neutral/global zone (e.g., shared deck/discard). */
+  controllerId: PlayerId | null;
   location: EntityLocation;
   /** Static collectible/visual metadata copied from deck list (e.g. holoShader, variant). */
   meta?: Record<string, unknown>;
